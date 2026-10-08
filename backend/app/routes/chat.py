@@ -1,11 +1,10 @@
 from fastapi import APIRouter
 
 from backend.app.models.chat import ChatRequest, ChatResponse
-from backend.app.providers.mock import MockProvider
-
+from backend.app.providers.gemini import GeminiProvider
 router = APIRouter()
 
-provider = MockProvider()
+provider = GeminiProvider()
 
 
 @router.post("/chat", response_model=ChatResponse)
