@@ -72,6 +72,8 @@ class GeminiProvider(AIProvider):
             ) from exc
 
         except Exception as exc:
+            print(f"Gemini provider error: {type(exc).__name__}: {exc}")
+
             error_text = str(exc).lower()
 
             if "api key" in error_text or "authentication" in error_text:
@@ -100,5 +102,4 @@ class GeminiProvider(AIProvider):
                 category="service_error",
                 retryable=True,
             ) from exc
-
         
