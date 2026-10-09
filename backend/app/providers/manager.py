@@ -1,5 +1,6 @@
 from .base import AIProvider
 from .gemini import GeminiProvider
+from .ollama import OllamaProvider
 
 
 class ModelManager:
@@ -7,6 +8,7 @@ class ModelManager:
     def __init__(self):
         self.providers: dict[str, AIProvider] = {
             "gemini": GeminiProvider(),
+            "ollama": OllamaProvider(),
         }
 
     def get_provider(self, provider_name: str) -> AIProvider:
