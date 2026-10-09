@@ -22,14 +22,33 @@ If you are unsure, say so.
 class GroqProvider(AIProvider):
     def __init__(self):
         self.api_key = os.getenv("GROQ_API_KEY")
-        self.base_url = "https://api.groq.com/openai/v1/chat/completions"
+        self.base_url = (
+            "https://api.groq.com/openai/v1/chat/completions"
+        )
         self.model = "openai/gpt-oss-20b"
         self.timeout = 30
 
         if not self.api_key:
             raise ValueError("GROQ_API_KEY is not configured")
 
-    def generate(self, message: str) -> str:
+    def generate(self, message: str, history=None) -> str:
+        messages = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
+
+        # Include previous conversation messages.
+        if history:
+            for item in history:
+                role = item.get("role")
+                content = item.get("content", "")
+
+                if role in ("user", "assistant") and content.strip():
+                    messages.append({
+                        "role": role,
+                        "content": content,
+                    })
+
+        # Add the current message last.
+        messages.append({"role": "user", "content": message})
+
         try:
             response = requests.post(
                 self.base_url,
@@ -39,16 +58,7 @@ class GroqProvider(AIProvider):
                 },
                 json={
                     "model": self.model,
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": SYSTEM_INSTRUCTION,
-                        },
-                        {
-                            "role": "user",
-                            "content": message,
-                        },
-                    ],
+                    "messages": messages,
                     "max_completion_tokens": 1000,
                 },
                 timeout=self.timeout,
@@ -90,11 +100,15 @@ class GroqProvider(AIProvider):
             ) from exc
 
         except requests.HTTPError as exc:
-            status = exc.response.status_code if exc.response is not None else 0
+            status = (
+                exc.response.status_code
+                if exc.response is not None
+                else 0
+            )
 
             if status in (401, 403):
                 raise ProviderError(
-                    "Groq authentication failed. Check your API key.",
+                    "Groq authentication failed. Check the API key.",
                     "auth",
                 ) from exc
 

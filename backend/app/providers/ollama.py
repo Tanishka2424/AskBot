@@ -13,17 +13,45 @@ class OllamaProvider(AIProvider):
         self.model = "qwen3:1.7b"
         self.timeout = 120
 
-    def generate(self, message: str) -> str:
+    def generate(self, message: str, history=None) -> str:
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are AskBot, a friendly and concise AI assistant. "
+                    "Be helpful, accurate, and use simple language."
+                ),
+            }
+        ]
+
+        if history:
+            for item in history:
+                role = item.get("role")
+                content = item.get("content", "")
+
+                if role in ("user", "assistant") and content.strip():
+                    messages.append({
+                        "role": role,
+                        "content": content,
+                    })
+
+        # Add the current message after the previous conversation.
+        messages.append({
+            "role": "user",
+            "content": message,
+        })
+
         try:
             response = requests.post(
                 f"{self.base_url}/api/chat",
                 json={
                     "model": self.model,
-                    "messages": [{"role": "user", "content": message}],
+                    "messages": messages,
                     "stream": False,
                 },
                 timeout=self.timeout,
             )
+
             if response.status_code == 404:
                 raise ProviderError(
                     "Ollama model is unavailable. Check that it is installed.",
@@ -31,7 +59,13 @@ class OllamaProvider(AIProvider):
                 )
 
             response.raise_for_status()
-            answer = response.json().get("message", {}).get("content", "").strip()
+
+            answer = (
+                response.json()
+                .get("message", {})
+                .get("content", "")
+                .strip()
+            )
 
             if not answer:
                 raise ProviderError(
@@ -43,24 +77,28 @@ class OllamaProvider(AIProvider):
 
         except ProviderError:
             raise
+
         except requests.Timeout as exc:
             raise ProviderError(
                 "Ollama took too long to respond.",
                 "timeout",
                 True,
             ) from exc
+
         except requests.ConnectionError as exc:
             raise ProviderError(
                 "Ollama is unavailable. Make sure it is running.",
                 "connection",
                 True,
             ) from exc
+
         except requests.RequestException as exc:
             raise ProviderError(
                 "Ollama could not process the request.",
                 "service_error",
                 True,
             ) from exc
+
         except (ValueError, TypeError) as exc:
             raise ProviderError(
                 "Ollama returned an invalid response.",
@@ -109,24 +147,28 @@ class OllamaProvider(AIProvider):
 
         except ProviderError:
             raise
+
         except requests.Timeout as exc:
             raise ProviderError(
                 "Ollama took too long to respond.",
                 "timeout",
                 True,
             ) from exc
+
         except requests.ConnectionError as exc:
             raise ProviderError(
                 "Ollama is unavailable. Make sure it is running.",
                 "connection",
                 True,
             ) from exc
+
         except requests.RequestException as exc:
             raise ProviderError(
                 "Ollama could not process the request.",
                 "service_error",
                 True,
             ) from exc
+
         except (ValueError, TypeError) as exc:
             raise ProviderError(
                 "Ollama returned an invalid response.",

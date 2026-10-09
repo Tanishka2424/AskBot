@@ -1,15 +1,15 @@
 
 from .base import AIProvider
+from .errors import ProviderError
 from .gemini import GeminiProvider
 from .groq import GroqProvider
 from .ollama import OllamaProvider
-from .errors import ProviderError
 
 
 class ModelManager:
     def __init__(self):
-        self.providers = {}
-        self.initialization_errors = {}
+        self.providers: dict[str, AIProvider] = {}
+        self.initialization_errors: dict[str, str] = {}
 
         provider_classes = {
             "groq": GroqProvider,
@@ -34,7 +34,7 @@ class ModelManager:
 
         return provider
 
-    def generate_auto(self, message: str):
+    def generate_auto(self, message: str, history=None) -> dict:
         priority = ["groq", "gemini", "ollama"]
         failures = []
 
@@ -46,24 +46,22 @@ class ModelManager:
                 continue
 
             try:
-                answer = provider.generate(message)
+                answer = provider.generate(message, history=history)
+
                 return {
                     "response": answer,
                     "provider": name,
                     "fallback_used": name != priority[0],
                 }
+
             except ProviderError as exc:
                 failures.append(f"{name}: {exc.category}")
                 print(f"Provider '{name}' failed: {exc.category}")
 
-                if not exc.retryable and exc.category not in {
-                    "quota",
-                    "rate_limit",
-                }:
-                    continue
+        print("Auto mode exhausted providers:", ", ".join(failures))
 
         raise ProviderError(
             "All AI providers are currently unavailable. Please try again later.",
-            "all_providers_failed",
-            True,
+            category="all_providers_failed",
+            retryable=True,
         )

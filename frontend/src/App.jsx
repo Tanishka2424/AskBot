@@ -1,6 +1,10 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "./App.css";
+
+const API_URL = "http://127.0.0.1:8000";
 
 const PROVIDERS = [
   { value: "auto", label: "Auto (Recommended)" },
@@ -9,45 +13,142 @@ const PROVIDERS = [
   { value: "ollama", label: "Ollama (Local)" },
 ];
 
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (error) {
+    console.error("Could not copy code:", error);
+    return false;
+  }
+}
+
+function MarkdownCode({ children, className, ...props }) {
+  const [copied, setCopied] = useState(false);
+  const code = String(children).replace(/\n$/, "");
+  const isBlock = Boolean(className) || String(children).includes("\n");
+
+  if (!isBlock) {
+    return <code {...props}>{children}</code>;
+  }
+
+  async function handleCopy() {
+    const success = await copyToClipboard(code);
+    if (success) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  }
+
+  return (
+    <div className="code-block">
+      <div className="code-block-toolbar">
+        <span>
+          {className?.replace("language-", "") || "Code"}
+        </span>
+        <button
+          type="button"
+          className="copy-code-button"
+          onClick={handleCopy}
+        >
+          {copied ? "Copied!" : "Copy code"}
+        </button>
+      </div>
+
+      <pre>
+        <code className={className} {...props}>
+          {code}
+        </code>
+      </pre>
+    </div>
+  );
+}
+
 function App() {
   const [backendStatus, setBackendStatus] = useState("Checking...");
   const [provider, setProvider] = useState("auto");
   const [message, setMessage] = useState("");
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => {
+  try {
+    const saved = localStorage.getItem("askbot-messages");
+    return saved ? JSON.parse(saved) : [];
+  } catch {
+    return [];
+  }
+});
   const [loading, setLoading] = useState(false);
 
+  const messagesEndRef = useRef(null);
+  const loadingRef = useRef(false);
+
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/health")
+    fetch(`${API_URL}/health`)
       .then((response) => {
-        if (!response.ok) {
-          throw new Error("Backend request failed");
-        }
+        if (!response.ok) throw new Error("Health check failed");
         return response.json();
       })
       .then((data) => setBackendStatus(data.status))
       .catch(() => setBackendStatus("Backend unavailable"));
   }, []);
 
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    });
+  }, [messages, loading]);
+
+  useEffect(() => {
+  try {
+    localStorage.setItem("askbot-messages", JSON.stringify(messages));
+  } catch (error) {
+    console.error("Could not save chat history:", error);
+  }
+  }, [messages]);
+
+  function startNewChat() {
+  if (loadingRef.current) return;
+
+  setMessages([]);
+  setMessage("");
+
+  try {
+    localStorage.removeItem("askbot-messages");
+  } catch (error) {
+    console.error("Could not clear saved chat:", error);
+  }
+  }
+
   async function sendMessage(event) {
     event.preventDefault();
 
     const text = message.trim();
-    if (!text || loading) return;
+    if (!text || loadingRef.current) return;
 
+    const history = messages
+      .filter(
+        (item) =>
+          item.role === "user" || item.role === "assistant"
+      )
+      .slice(-20)
+      .map(({ role, content }) => ({ role, content }));
+
+    loadingRef.current = true;
+    setLoading(true);
     setMessages((previous) => [
       ...previous,
       { role: "user", content: text },
     ]);
     setMessage("");
-    setLoading(true);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/chat", {
+      const response = await fetch(`${API_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: text,
           provider,
+          history,
         }),
       });
 
@@ -62,8 +163,8 @@ function App() {
       }
 
       const providerLabel =
-        PROVIDERS.find((item) => item.value === data.provider)?.label ??
-        data.provider;
+        PROVIDERS.find((item) => item.value === data.provider)
+          ?.label ?? data.provider;
 
       setMessages((previous) => [
         ...previous,
@@ -72,6 +173,7 @@ function App() {
           content: data.response,
           provider: providerLabel,
           fallbackUsed: data.fallback_used,
+          latencySeconds: data.latency_seconds,
         },
       ]);
     } catch (error) {
@@ -83,7 +185,18 @@ function App() {
         },
       ]);
     } finally {
+      loadingRef.current = false;
       setLoading(false);
+    }
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+
+      if (!loadingRef.current && message.trim()) {
+        event.currentTarget.form?.requestSubmit();
+      }
     }
   }
 
@@ -95,9 +208,24 @@ function App() {
           <p>Your AI assistant, powered by multiple providers.</p>
         </div>
 
-        <span className="status">
-          Backend: {backendStatus}
-        </span>
+        <div className="header-actions">
+          <span
+            className={`status ${
+              backendStatus === "ok" ? "status-online" : ""
+            }`}
+          >
+            Backend: {backendStatus}
+          </span>
+
+          <button
+            type="button"
+            className="new-chat-button"
+            onClick={startNewChat}
+            disabled={loading}
+          >
+            + New chat
+          </button>
+        </div>
       </header>
 
       <section className="chat">
@@ -123,8 +251,8 @@ function App() {
             <div className="welcome">
               <h2>What can I help you with?</h2>
               <p>
-                Use Auto to try Groq, then Gemini, then Ollama
-                when the previous provider fails.
+                Ask a question, continue a conversation, or switch
+                providers whenever you need to.
               </p>
             </div>
           )}
@@ -142,12 +270,26 @@ function App() {
                     : "AskBot"}
               </strong>
 
-              <p>{item.content}</p>
+              <div className="message-content">
+                {item.role === "assistant" ? (
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{ code: MarkdownCode }}
+                  >
+                    {item.content}
+                  </ReactMarkdown>
+                ) : (
+                  item.content
+                )}
+              </div>
 
               {item.role === "assistant" && (
                 <div className="message-meta">
                   Answered by {item.provider}
-                  {item.fallbackUsed && " · Automatic fallback used"}
+                  {typeof item.latencySeconds === "number" &&
+                   ` · ${item.latencySeconds.toFixed(2)} s`}
+                  {item.fallbackUsed &&
+                   " · Automatic fallback used"}
                 </div>
               )}
             </div>
@@ -156,16 +298,19 @@ function App() {
           {loading && (
             <div className="message assistant">
               <strong>AskBot</strong>
-              <p>Thinking...</p>
+              <div className="message-content">Thinking...</div>
             </div>
           )}
+
+          <div ref={messagesEndRef} />
         </div>
 
         <form className="composer" onSubmit={sendMessage}>
           <textarea
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            placeholder="Message AskBot..."
+            onKeyDown={handleKeyDown}
+            placeholder="Message AskBot... (Enter to send)"
             aria-label="Your message"
             maxLength={4000}
             rows={2}
@@ -179,6 +324,10 @@ function App() {
             {loading ? "Sending..." : "Send"}
           </button>
         </form>
+
+        <p className="composer-hint">
+          Enter to send · Shift + Enter for a new line
+        </p>
       </section>
     </main>
   );
