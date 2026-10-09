@@ -1,13 +1,15 @@
+
 from .base import AIProvider
 from .gemini import GeminiProvider
+from .groq import GroqProvider
 from .ollama import OllamaProvider
 
 
 class ModelManager:
-
     def __init__(self):
         self.providers: dict[str, AIProvider] = {
             "gemini": GeminiProvider(),
+            "groq": GroqProvider(),
             "ollama": OllamaProvider(),
         }
 
