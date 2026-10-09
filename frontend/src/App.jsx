@@ -2,9 +2,16 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 
+const PROVIDERS = [
+  { value: "auto", label: "Auto (Recommended)" },
+  { value: "groq", label: "Groq (Cloud)" },
+  { value: "gemini", label: "Gemini (Cloud)" },
+  { value: "ollama", label: "Ollama (Local)" },
+];
+
 function App() {
   const [backendStatus, setBackendStatus] = useState("Checking...");
-  const [provider, setProvider] = useState("ollama");
+  const [provider, setProvider] = useState("auto");
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -25,7 +32,6 @@ function App() {
     event.preventDefault();
 
     const text = message.trim();
-
     if (!text || loading) return;
 
     setMessages((previous) => [
@@ -38,28 +44,35 @@ function App() {
     try {
       const response = await fetch("http://127.0.0.1:8000/chat", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: text,
-          provider: provider,
+          provider,
         }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        const detail =
+        throw new Error(
           typeof data.detail === "string"
             ? data.detail
-            : "The request could not be completed.";
-        throw new Error(detail);
+            : "AskBot could not complete your request."
+        );
       }
+
+      const providerLabel =
+        PROVIDERS.find((item) => item.value === data.provider)?.label ??
+        data.provider;
 
       setMessages((previous) => [
         ...previous,
-        { role: "assistant", content: data.response },
+        {
+          role: "assistant",
+          content: data.response,
+          provider: providerLabel,
+          fallbackUsed: data.fallback_used,
+        },
       ]);
     } catch (error) {
       setMessages((previous) => [
@@ -79,7 +92,7 @@ function App() {
       <header className="header">
         <div>
           <h1>AskBot</h1>
-          <p>Your AI assistant, with multiple providers.</p>
+          <p>Your AI assistant, powered by multiple providers.</p>
         </div>
 
         <span className="status">
@@ -89,7 +102,7 @@ function App() {
 
       <section className="chat">
         <div className="chat-toolbar">
-          <label htmlFor="provider">AI provider</label>
+          <label htmlFor="provider">Response mode</label>
 
           <select
             id="provider"
@@ -97,8 +110,11 @@ function App() {
             onChange={(event) => setProvider(event.target.value)}
             disabled={loading}
           >
-            <option value="ollama">Ollama (Local)</option>
-            <option value="gemini">Gemini (Cloud)</option>
+            {PROVIDERS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -106,7 +122,10 @@ function App() {
           {messages.length === 0 && (
             <div className="welcome">
               <h2>What can I help you with?</h2>
-              <p>Choose a provider and send your first message.</p>
+              <p>
+                Use Auto to try Groq, then Gemini, then Ollama
+                when the previous provider fails.
+              </p>
             </div>
           )}
 
@@ -119,10 +138,18 @@ function App() {
                 {item.role === "user"
                   ? "You"
                   : item.role === "error"
-                    ? "Error"
+                    ? "AskBot error"
                     : "AskBot"}
               </strong>
+
               <p>{item.content}</p>
+
+              {item.role === "assistant" && (
+                <div className="message-meta">
+                  Answered by {item.provider}
+                  {item.fallbackUsed && " · Automatic fallback used"}
+                </div>
+              )}
             </div>
           ))}
 

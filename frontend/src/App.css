@@ -185,3 +185,9 @@ select {
     max-width: 95%;
   }
 }
+
+.message-meta {
+  margin-top: 10px;
+  color: #667085;
+  font-size: 12px;
+}

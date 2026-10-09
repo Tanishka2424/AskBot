@@ -1,3 +1,4 @@
+
 import os
 from pathlib import Path
 
@@ -14,7 +15,6 @@ ENV_FILE = BASE_DIR / ".env"
 
 load_dotenv(ENV_FILE)
 
-
 ASKBOT_SYSTEM_INSTRUCTION = """
 You are AskBot, a friendly and concise AI assistant.
 
@@ -28,7 +28,6 @@ Rules:
 
 
 class GeminiProvider(AIProvider):
-
     def __init__(self):
         api_key = os.getenv("GEMINI_API_KEY")
 
@@ -57,6 +56,7 @@ class GeminiProvider(AIProvider):
                 raise ProviderError(
                     message="Gemini returned an empty response.",
                     category="empty_response",
+                    retryable=True,
                 )
 
             return response.text
@@ -64,42 +64,89 @@ class GeminiProvider(AIProvider):
         except ProviderError:
             raise
 
-        except TimeoutError as exc:
-            raise ProviderError(
-                message="Gemini took too long to respond.",
-                category="timeout",
-                retryable=True,
-            ) from exc
-
         except Exception as exc:
-            print(f"Gemini provider error: {type(exc).__name__}: {exc}")
-
             error_text = str(exc).lower()
+            status_code = (
+                getattr(exc, "code", None)
+                or getattr(exc, "status_code", None)
+            )
 
-            if "api key" in error_text or "authentication" in error_text:
-                raise ProviderError(
-                    message="Gemini authentication failed.",
-                    category="auth",
-                    retryable=False,
-                ) from exc
+            # Log the original error safely for debugging.
+            api_key = os.getenv("GEMINI_API_KEY", "")
+            safe_error = str(exc)
 
-            if "quota" in error_text:
-                raise ProviderError(
-                    message="Gemini quota has been exhausted.",
-                    category="quota",
-                    retryable=False,
-                ) from exc
+            if api_key:
+                safe_error = safe_error.replace(api_key, "[REDACTED]")
 
-            if "rate" in error_text or "429" in error_text:
+            print(
+                f"Gemini diagnostic: type={type(exc).__name__}, "
+                f"status={status_code}, error={safe_error[:500]}"
+            )
+
+            if status_code == 429 or "429" in error_text:
+                if any(term in error_text for term in (
+                    "quota",
+                    "resource_exhausted",
+                )):
+                    raise ProviderError(
+                        "Gemini's usage limit has been reached. "
+                        "Please try again later.",
+                        category="quota",
+                        retryable=True,
+                    ) from exc
+
                 raise ProviderError(
-                    message="Gemini is currently rate limited.",
+                    "Gemini is receiving too many requests. "
+                    "Please try again shortly.",
                     category="rate_limit",
                     retryable=True,
                 ) from exc
 
+            if (
+                status_code in (500, 502, 503, 504)
+                or any(term in error_text for term in (
+                    "500 internal",
+                    "502 bad gateway",
+                    "503 unavailable",
+                    "504 gateway",
+                    "service unavailable",
+                    "overloaded",
+                ))
+            ):
+                raise ProviderError(
+                    "Gemini is temporarily unavailable. "
+                    "Please try again shortly.",
+                    category="service_error",
+                    retryable=True,
+                ) from exc
+
+            if status_code in (401, 403) or any(
+                term in error_text
+                for term in (
+                    "invalid api key",
+                    "api key not valid",
+                    "unauthenticated",
+                    "authentication failed",
+                    "permission_denied",
+                )
+            ):
+                raise ProviderError(
+                    "Gemini authentication failed. "
+                    "Please check your API key and permissions.",
+                    category="auth",
+                    retryable=False,
+                ) from exc
+
+            if isinstance(exc, TimeoutError) or "timeout" in error_text:
+                raise ProviderError(
+                    "Gemini took too long to respond.",
+                    category="timeout",
+                    retryable=True,
+                ) from exc
+
             raise ProviderError(
-                message="Gemini is temporarily unavailable.",
+                "Gemini could not complete your request. "
+                "Please try again later.",
                 category="service_error",
                 retryable=True,
             ) from exc
-        
