@@ -3,9 +3,9 @@ from time import perf_counter
 
 from fastapi import APIRouter, HTTPException
 
-from backend.app.models.chat import ChatRequest, ChatResponse
-from backend.app.providers.errors import ProviderError
-from backend.app.providers.manager import ModelManager
+from app.models.chat import ChatRequest, ChatResponse
+from app.providers.errors import ProviderError
+from app.providers.manager import ModelManager
 
 
 router = APIRouter()
