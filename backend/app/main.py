@@ -6,6 +6,9 @@ from app.routes.chat import router as chat_router
 app = FastAPI(title="AskBot API")
 
 frontend_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("FRONTEND_ORIGINS", "").split(",")
+    if origin.strip()
     "https://ask-bot-sable.vercel.app",
 ]
 
@@ -21,4 +24,5 @@ app.add_middleware(
 def health_check():
     return {"status": "ok"}
 
+app.include_router(chat_router)
 app.include_router(chat_router)
