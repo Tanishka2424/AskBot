@@ -1,0 +1,4 @@
+/* Minimal reset. This REPLACES the Vite starter stylesheet, which capped #root at 1126px,
+   centred all text, and restyled h1, h2 and code in ways that fight the AskBot design. */
+:root { color-scheme: light; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+html, body, #root { height: 100%; margin: 0; }

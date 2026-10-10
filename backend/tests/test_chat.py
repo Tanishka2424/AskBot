@@ -4,11 +4,12 @@ from unittest.mock import Mock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.main import app
-from backend.app.providers.errors import ProviderError
-from backend.app.routes import chat as chat_route
 
-from backend.app.providers.manager import ModelManager
+from app.main import app
+from app.providers.errors import ProviderError
+from app.routes import chat as chat_route
+from app.providers.manager import ModelManager
+
 
 client = TestClient(app)
 
