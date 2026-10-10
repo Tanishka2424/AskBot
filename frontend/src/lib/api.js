@@ -2,8 +2,9 @@
 // Contract:  POST /chat  { message, provider, history:[{role,content}] }
 //            -> { response, provider, fallback_used, latency_seconds }   (latency is in SECONDS)
 //            GET  /health -> { status: 'ok' }
-const API_URL = `http://${window.location.hostname}:8000`;
-
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  `http://${window.location.hostname}:8000`;
 export async function checkHealth() {
   const res = await fetch(`${API_URL}/health`);
   if (!res.ok) throw new Error('Health check failed');

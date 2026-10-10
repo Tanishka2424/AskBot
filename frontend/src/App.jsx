@@ -12,12 +12,12 @@ import { getPeriod } from './lib/time';
 
 export default function App() {
 // DEMO MODE: Uncomment one line to preview a time.
-// const period = 'morning';
+const period = 'morning';
 // const period = 'afternoon';
 //const period = 'evening';
 //const period = 'night';
 
-const period = useMemo(() => getPeriod(), []);
+//const period = useMemo(() => getPeriod(), []);
 
 const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1100);  
 
