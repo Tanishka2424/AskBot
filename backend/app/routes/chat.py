@@ -1,15 +1,49 @@
 
-from time import perf_counter
+from collections import defaultdict, deque
+from threading import Lock
+from time import monotonic, perf_counter
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from app.models.chat import ChatRequest, ChatResponse
 from app.providers.errors import ProviderError
 from app.providers.manager import ModelManager
 
-
 router = APIRouter()
 model_manager = ModelManager()
+
+# Basic in-memory rate limiter
+RATE_LIMIT = 10
+WINDOW_SECONDS = 60
+
+_request_times = defaultdict(deque)
+_rate_limit_lock = Lock()
+
+
+def check_rate_limit(client_ip: str) -> None:
+    now = monotonic()
+    cutoff = now - WINDOW_SECONDS
+
+    with _rate_limit_lock:
+        # Remove expired requests for this client
+        timestamps = _request_times[client_ip]
+
+        while timestamps and timestamps[0] <= cutoff:
+            timestamps.popleft()
+
+        if len(timestamps) >= RATE_LIMIT:
+            retry_after = max(
+                1,
+                int(WINDOW_SECONDS - (now - timestamps[0])),
+            )
+
+            raise HTTPException(
+                status_code=429,
+                detail="Too many chat requests. Please try again shortly.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+        timestamps.append(now)
 
 
 @router.get("/providers")
@@ -34,7 +68,13 @@ def provider_status():
 
 
 @router.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, http_request: Request):
+    client_ip = (
+        http_request.client.host
+        if http_request.client
+        else "unknown"
+    )
+    check_rate_limit(client_ip)
     history = [
         item.model_dump()
         for item in request.history
