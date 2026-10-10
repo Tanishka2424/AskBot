@@ -1,4 +1,3 @@
-
 import os
 
 from fastapi import FastAPI
@@ -9,11 +8,8 @@ from app.routes.chat import router as chat_router
 app = FastAPI(title="AskBot API")
 
 frontend_origins = [
-    origin.strip()
-    for origin in os.getenv(
-        "FRONTEND_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,http://192.168.1.3:5173",
-    ).split(",")
+    origin.strip().rstrip("/")
+    for origin in os.getenv("FRONTEND_ORIGINS", "").split(",")
     if origin.strip()
 ]
 
@@ -21,14 +17,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=frontend_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
-
 
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
-
 
 app.include_router(chat_router)
