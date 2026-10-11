@@ -1,0 +1,13 @@
+## Activate backend
+
+cd backend
+
+uvicorn app.main:app --reload
+
+##check system
+http://127.0.0.1:8000/health
+http://127.0.0.1:8000/docs
+
+
+cd D:\AskBot\frontend
+npm run dev
