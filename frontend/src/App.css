@@ -112,3 +112,76 @@ button,textarea,input,select{font:inherit;color:inherit}button{cursor:pointer}
   .bubble{max-width:88%}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+
+
+/* Fix chat layout on mobile without changing the welcome page */
+@media (max-width: 767px) {
+  .app {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .main {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  .top {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .top-l,
+  .top-r {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .chat {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 12px;
+  }
+
+  .chat-in {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .msg.bot,
+  .bot-body {
+    min-width: 0;
+  }
+
+  .bubble {
+    max-width: 88%;
+    min-width: 0;
+    padding: 10px 14px;
+  }
+
+  .dock {
+    width: 100%;
+    min-width: 0;
+    padding: 0 12px 12px;
+  }
+
+  .dock-in,
+  .comp {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .comp {
+    gap: 8px;
+    padding-left: 14px;
+  }
+
+  .comp textarea {
+    min-width: 0;
+  }
+}
